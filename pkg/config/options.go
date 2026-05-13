@@ -46,6 +46,13 @@ type RegistryOptions struct {
 	PushIgnoreImmutableTagErrors bool
 	PushRetry                    int
 	ImageDownloadRetry           int
+	// FIPSStrict restricts the TLS client's ECDH curve preferences to
+	// the FIPS 140-3 approved P-curves (P-256, P-384, P-521). Required
+	// when running with GODEBUG=fips140=only against any HTTPS
+	// registry: Go's default CurvePreferences includes X25519, and the
+	// fips140=only runtime panics on the first non-FIPS crypto call
+	// before TLS negotiation reaches the server.
+	FIPSStrict bool
 }
 
 // KanikoOptions are options that are set by command line arguments

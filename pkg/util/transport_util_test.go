@@ -21,6 +21,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"net/http"
+	"reflect"
 	"testing"
 
 	"github.com/chainguard-dev/kaniko/pkg/config"
@@ -145,6 +146,48 @@ func Test_makeTransport(t *testing.T) {
 					t.Errorf("makeTransport().RegistriesClientCertificates was incorrectly loaded loaded with extra paths in comma split (expected error, got nil)")
 				} else if err.Error() != expectedError {
 					t.Errorf("makeTransport().RegistriesClientCertificates was incorrectly loaded loaded with extra paths in comma split (expected: %s, got: %s)", expectedError, err.Error())
+				}
+			},
+		},
+		{
+			name: "FIPSStrict set with no other TLS options",
+			opts: config.RegistryOptions{FIPSStrict: true},
+			check: func(config *tls.Config, pool *mockedCertPool, err error) {
+				if config == nil {
+					t.Fatal("makeTransport().TLSClientConfig was nil while FIPSStrict set")
+				}
+				if !reflect.DeepEqual(config.CurvePreferences, fipsApprovedCurves) {
+					t.Errorf("makeTransport().CurvePreferences = %v, want %v", config.CurvePreferences, fipsApprovedCurves)
+				}
+				if config.MinVersion != tls.VersionTLS12 {
+					t.Errorf("makeTransport().MinVersion = %v, want TLS 1.2", config.MinVersion)
+				}
+			},
+		},
+		{
+			name: "FIPSStrict set with RegistriesCertificates also set",
+			opts: config.RegistryOptions{
+				FIPSStrict:             true,
+				RegistriesCertificates: map[string]string{registryName: "/path/to/the/certificate.cert"},
+			},
+			check: func(config *tls.Config, pool *mockedCertPool, err error) {
+				if config == nil {
+					t.Fatal("makeTransport().TLSClientConfig was nil while FIPSStrict + RegistriesCertificates set")
+				}
+				if !reflect.DeepEqual(config.CurvePreferences, fipsApprovedCurves) {
+					t.Errorf("makeTransport().CurvePreferences = %v, want %v", config.CurvePreferences, fipsApprovedCurves)
+				}
+				if config.RootCAs == nil {
+					t.Errorf("makeTransport().RootCAs was nil; FIPSStrict overwrote the registry certificate config")
+				}
+			},
+		},
+		{
+			name: "FIPSStrict not set leaves CurvePreferences unset (Go default)",
+			opts: config.RegistryOptions{},
+			check: func(config *tls.Config, pool *mockedCertPool, err error) {
+				if config != nil && len(config.CurvePreferences) != 0 {
+					t.Errorf("makeTransport().CurvePreferences set without FIPSStrict: %v", config.CurvePreferences)
 				}
 			},
 		},

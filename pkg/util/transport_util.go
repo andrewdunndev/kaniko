@@ -79,6 +79,16 @@ func init() {
 	systemKeyPairLoader = &X509KeyPairLoader{}
 }
 
+// fipsApprovedCurves is the set of ECDH curves approved under
+// FIPS 140-3. Used to constrain TLS client CurvePreferences when
+// --fips-strict is on, so the binary stays inside the FIPS boundary
+// under GODEBUG=fips140=only. X25519 is intentionally excluded.
+var fipsApprovedCurves = []tls.CurveID{
+	tls.CurveP256,
+	tls.CurveP384,
+	tls.CurveP521,
+}
+
 func MakeTransport(opts config.RegistryOptions, registryName string) (http.RoundTripper, error) {
 	// Create a transport to set our user-agent.
 	var tr http.RoundTripper = http.DefaultTransport.(*http.Transport).Clone()
@@ -104,7 +114,22 @@ func MakeTransport(opts config.RegistryOptions, registryName string) (http.Round
 		if err != nil {
 			return nil, fmt.Errorf("failed to load client certificate/key '%s' for %s: %w", clientCertificatePath, registryName, err)
 		}
+		if tr.(*http.Transport).TLSClientConfig == nil {
+			tr.(*http.Transport).TLSClientConfig = &tls.Config{}
+		}
 		tr.(*http.Transport).TLSClientConfig.Certificates = []tls.Certificate{cert}
+	}
+
+	if opts.FIPSStrict {
+		tlsCfg := tr.(*http.Transport).TLSClientConfig
+		if tlsCfg == nil {
+			tlsCfg = &tls.Config{}
+			tr.(*http.Transport).TLSClientConfig = tlsCfg
+		}
+		tlsCfg.CurvePreferences = fipsApprovedCurves
+		if tlsCfg.MinVersion == 0 {
+			tlsCfg.MinVersion = tls.VersionTLS12
+		}
 	}
 
 	return tr, nil
